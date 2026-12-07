@@ -4,13 +4,34 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  min-height: 100%;
+}
+
+body {
   min-height: 100vh;
-  font-family: system-ui, sans-serif;
+  min-height: 100dvh;
+  font-family: 'Avenir Next', 'Segoe UI', sans-serif;
   line-height: 1.5;
+  color: #102a43;
+  background:
+    radial-gradient(circle at top, rgba(255, 255, 255, 0.55), transparent 42%),
+    linear-gradient(160deg, #d9e2ec 0%, #bcccdc 48%, #9fb3c8 100%);
+  background-attachment: fixed;
 }
 
 #root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
+  padding:
+    max(0.75rem, env(safe-area-inset-top, 0px))
+    max(0.75rem, env(safe-area-inset-right, 0px))
+    max(0.75rem, env(safe-area-inset-bottom, 0px))
+    max(0.75rem, env(safe-area-inset-left, 0px));
 }

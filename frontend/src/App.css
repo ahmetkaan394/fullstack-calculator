@@ -1,0 +1,62 @@
+.app {
+  width: min(100%, 28rem);
+  margin-block: auto;
+  padding: 1.5rem 0.5rem 1.75rem;
+}
+
+.app-title {
+  margin: 0;
+  font-family: 'Avenir Next', 'Segoe UI', sans-serif;
+  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #102a43;
+  text-align: center;
+}
+
+.app-subtitle {
+  margin: 0.35rem 0 1.35rem;
+  color: #486581;
+  text-align: center;
+  font-size: 0.98rem;
+}
+
+@media (max-height: 720px) {
+  .app {
+    padding: 0.85rem 0.35rem 1rem;
+  }
+
+  .app-title {
+    font-size: clamp(1.5rem, 4.5vw, 2.1rem);
+  }
+
+  .app-subtitle {
+    margin: 0.2rem 0 0.85rem;
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-height: 600px) {
+  .app {
+    padding: 0.5rem 0.25rem 0.65rem;
+  }
+
+  .app-title {
+    font-size: clamp(1.35rem, 4vw, 1.75rem);
+  }
+
+  .app-subtitle {
+    margin: 0.15rem 0 0.6rem;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-height: 480px) {
+  .app {
+    padding: 0.35rem 0.15rem 0.5rem;
+  }
+
+  .app-subtitle {
+    margin-bottom: 0.45rem;
+  }
+}
