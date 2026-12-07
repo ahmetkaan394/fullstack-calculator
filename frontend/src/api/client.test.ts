@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalculateApiError, calculate } from './client'
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 describe('calculate', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -8,15 +15,7 @@ describe('calculate', () => {
   })
 
   it('returns a finite numeric result on success', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ result: 20 }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ result: 20 })))
 
     await expect(
       calculate({ operation: 'add', operands: [12, 8] }),
@@ -35,14 +34,14 @@ describe('calculate', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
+        jsonResponse(
+          {
             error: {
               code: 'DIVISION_BY_ZERO',
               message: 'Cannot divide by zero.',
             },
-          }),
-          { status: 400 },
+          },
+          400,
         ),
       ),
     )
@@ -54,6 +53,33 @@ describe('calculate', () => {
       code: 'DIVISION_BY_ZERO',
       message: 'Cannot divide by zero.',
       kind: 'api',
+      status: 400,
+    })
+  })
+
+  it('preserves structured backend errors even for HTTP 500', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: 'INTERNAL_ERROR',
+              message: 'An unexpected error occurred.',
+            },
+          },
+          500,
+        ),
+      ),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'api',
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred.',
+      status: 500,
     })
   })
 
@@ -69,6 +95,75 @@ describe('calculate', () => {
       code: 'NETWORK_ERROR',
       kind: 'network',
       message: 'Unable to reach the calculator service.',
+      status: 0,
+    })
+  })
+
+  it('maps empty gateway responses as service unavailability', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('', { status: 502 })),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      kind: 'network',
+      message: 'Unable to reach the calculator service.',
+      status: 502,
+    })
+  })
+
+  it('maps non-JSON gateway responses as service unavailability', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<html>Bad Gateway</html>', {
+          status: 503,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'network',
+      code: 'NETWORK_ERROR',
+      status: 503,
+    })
+  })
+
+  it('maps unstructured gateway JSON as service unavailability', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({ message: 'upstream unavailable' }, 504),
+      ),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'network',
+      status: 504,
+    })
+  })
+
+  it('does not treat unstructured HTTP 500 as a connectivity failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ oops: true }, 500)),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      code: 'INVALID_RESPONSE',
+      message: 'Unexpected response from server.',
+      status: 500,
     })
   })
 
@@ -80,7 +175,25 @@ describe('calculate', () => {
 
     await expect(
       calculate({ operation: 'add', operands: [1, 2] }),
-    ).rejects.toBeInstanceOf(CalculateApiError)
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      message: 'Unexpected response from server.',
+      status: 200,
+    })
+  })
+
+  it('rejects whitespace-only response bodies', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('   \n', { status: 200 })),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      status: 200,
+    })
   })
 
   it('rejects malformed JSON', async () => {
@@ -94,14 +207,58 @@ describe('calculate', () => {
     ).rejects.toMatchObject({ kind: 'invalid_response' })
   })
 
+  it('rejects incomplete structured error bodies', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({ error: { code: '', message: 'Missing code' } }, 400),
+      ),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      status: 400,
+    })
+  })
+
+  it('rejects missing results', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({})))
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({ kind: 'invalid_response' })
+  })
+
+  it('rejects non-numeric results', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ result: '20' })),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({ kind: 'invalid_response' })
+  })
+
   it('rejects non-finite results', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ result: Number.POSITIVE_INFINITY }), {
-          status: 200,
-        }),
+        jsonResponse({ result: Number.POSITIVE_INFINITY }),
       ),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toMatchObject({ kind: 'invalid_response' })
+  })
+
+  it('rejects NaN results', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ result: Number.NaN })),
     )
 
     await expect(
@@ -144,5 +301,16 @@ describe('calculate', () => {
       (error: unknown) =>
         error instanceof DOMException && error.name === 'AbortError',
     )
+  })
+
+  it('is an instance of CalculateApiError for invalid responses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('', { status: 200 })),
+    )
+
+    await expect(
+      calculate({ operation: 'add', operands: [1, 2] }),
+    ).rejects.toBeInstanceOf(CalculateApiError)
   })
 })

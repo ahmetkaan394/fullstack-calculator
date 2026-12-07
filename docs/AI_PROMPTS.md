@@ -271,3 +271,59 @@ Keep the backend unchanged, avoid new dependencies and unrelated features and do
 
 Don't commit or push anything yet.
 ````
+
+## Phase 3 — Frontend Testing and Coverage Improvements
+
+````
+Phase 2 is complete, and I've manually verified the calculator's functionality, error handling and responsive design. Let's now focus on improving frontend test coverage and reliability.
+
+Start by reviewing the existing tests and identifying meaningful coverage gaps. I would like to aim for at least 90% statement, line and function coverage, and 85% branch coverage. Prioritize useful tests rather than chasing percentages.
+
+Expand the existing tests to cover numeric input, negative numbers, sign toggling, backspace, input limits, all arithmetic operations, sequential calculations, operator replacement and incomplete calculations. Pay particular attention to state transitions, unary operations, numerical precision and error recovery.
+
+Review the API client tests for malformed responses, invalid results, HTTP errors, network failures and cancellation.
+
+During manual testing, I noticed that stopping the go backend displays "Unexpected response from the server." I would like a more helpful message while still distinguishing service failures from malformed responses and structured backend errors. Don't assume every HTTP 500 means the backend is unavailable.
+
+Make sure asynchronous tests cover duplicate requests, loading states, cancellation, stale responses, timeouts and unmount cleanup. Use deferred promises and fake timers where appropriate.
+
+Also improve formatting tests around scientific notation, rounding boundaries and extreme values. Cover keyboard interaction, modifier keys, native button activation and accessibility. Keep responsive layout verification separate from jsdom tests.
+
+Continue using our existing testing setup. Mock network requests, avoid duplicate tests and focus on observable behavior and actual API payloads. Don't refactor production code just to increase coverage. If you find a genuine bug, propose a minimal fix with a regression test.
+
+Update docs/TEST_COVERAGE.md with all four frontend coverage metrics, tested behaviors, remaining gaps and reproduction commands. Preserve the backend section.
+
+Keep the backend unchanged and avoid new dependencies or unrelated features. Record this prompt in docs/AI_PROMPTS.md.
+
+First inspect the repository and propose an implementation plan. Wait for my approval before implementing anything. Don't commit or push.
+````
+
+## Phase 3 — Plan Approval and Revisions
+
+````
+The plan looks good. I have a few minor clarifications before we proceed.
+
+Capture the actual baseline coverage first. Keep our targets of 90% statement, line and function coverage and 85% branch coverage, without adding artificial tests just to meet them.
+
+Before changing the API client, reproduce the stopped-backend issue and inspect the actual HTTP response. The proposed gateway error handling makes sense, but preserve structured backend errors and don't classify every HTTP 500 as a connectivity failure.
+
+Regarding expressionDuringLoad, if it's genuinely unused, remove it after confirming that it doesn't affect existing behavior. Don't remove legitimate defensive code just to improve coverage.
+
+For asynchronous tests, make sure an old request settling while a newer one is pending cannot affect its result, error or loading state. This should also catch problems with outdated finally blocks.
+
+Include negative formatting boundaries, extreme finite values, rounding boundaries and non-finite values. Avoid mocking built in functions just to reach defensive branches.
+
+For keyboard tests, also cover Enter on focused buttons, native Space activation, Shift combinations, editable elements and listener cleanup.
+
+Otherwise, proceed with the proposed plan. Avoid duplicate tests and unnecessary abstractions. Use deferred promises and fake timers to keep asynchronous tests deterministic.
+
+Run lint, build, tests and coverage afterward. Reproduce the backend outage again and confirm that the improved error message appears and the calculator recovers without a page refresh.
+
+Update docs/TEST_COVERAGE.md with the measured coverage, tested behaviors, reproduction commands and remaining gaps.
+
+Report the before and after coverage, tests added, production changes, verification results and limitations.
+
+Record both phase 3 prompts in docs/AI_PROMPTS.md.
+
+Keep the backend unchanged, don't introduce new dependencies and don't commit or push anything yet.
+````
