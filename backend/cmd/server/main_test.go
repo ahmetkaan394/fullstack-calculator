@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,8 +35,23 @@ func TestListenAddrCustomPort(t *testing.T) {
 	}
 }
 
+func TestStaticDirFromEnv(t *testing.T) {
+	t.Setenv("STATIC_DIR", "/app/static")
+	if got := staticDir(); got != "/app/static" {
+		t.Fatalf("staticDir()=%q, want /app/static", got)
+	}
+
+	t.Setenv("STATIC_DIR", "")
+	if got := staticDir(); got != "" {
+		t.Fatalf("staticDir()=%q, want empty", got)
+	}
+}
+
 func TestNewServerConfiguration(t *testing.T) {
-	server := newServer(":8123")
+	server, err := newServer(":8123", "")
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
 
 	if server.Addr != ":8123" {
 		t.Fatalf("Addr=%q, want %q", server.Addr, ":8123")
@@ -75,5 +91,34 @@ func TestNewServerConfiguration(t *testing.T) {
 	}
 	if body.Status != "ok" {
 		t.Fatalf("status=%q, want ok", body.Status)
+	}
+}
+
+func TestNewServerRejectsInvalidStaticDir(t *testing.T) {
+	_, err := newServer(":8123", filepath.Join(t.TempDir(), "missing"))
+	if err == nil {
+		t.Fatal("expected error for missing static directory")
+	}
+}
+
+func TestNewServerAcceptsValidStaticDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html>ok</html>"), 0o644); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+
+	server, err := newServer(":8123", dir)
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "ok") {
+		t.Fatalf("body=%q, want index content", rec.Body.String())
 	}
 }

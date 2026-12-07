@@ -327,3 +327,113 @@ Record both phase 3 prompts in docs/AI_PROMPTS.md.
 
 Keep the backend unchanged, don't introduce new dependencies and don't commit or push anything yet.
 ````
+
+## Phase 4 — Original prompt
+
+````
+# Phase 4 — Docker and Continuous Integration
+
+The calculator implementation and testing are complete. We have 95.5% backend statement coverage and 91.69% frontend statement coverage, with all tests passing.
+
+I'd now like to make the application easy to build, run and verify in a production-like environment.
+
+**Production serving and Docker**
+
+Currently, the frontend runs through Vite and communicates with the Go backend through the development proxy.
+
+For production, I'd prefer a single Go server that serves both the built React static files and the existing REST API. This should avoid requiring Node.js, Vite or an additional reverse proxy at runtime.
+
+Inspect the existing server and propose a minimal way to serve the frontend without breaking API routes, health checks, existing HTTP behavior or local development.
+
+Use a multi-stage Dockerfile with a frontend build stage, a Go build stage and a minimal runtime image. Keep development dependencies and build tools out of the final image, and run as a non-root user where practical.
+
+Add an appropriate .dockerignore and use reproducible dependency installation. Use versions compatible with the actual project configuration.
+
+The entire application should be runnable with a simple docker build and docker run command, exposing a single port. Consider Docker Compose only if it provides meaningful convenience.
+
+**Continuous integration**
+
+Add a GitHub Actions workflow for pushes and pull requests.
+
+The frontend job should install dependencies, run lint, build, tests and coverage.
+
+The backend job should check formatting, run go vet, tests with race detection and coverage, and build the application.
+
+I'd also like to verify that the Docker image builds and that the running container serves the frontend, health endpoint and calculation API.
+
+Keep CI simple and avoid introducing deployment infrastructure or publishing images.
+
+**Verification**
+
+Make sure both existing local development and the Docker-based production setup work.
+
+Verify:
+
+- The frontend loads from the Go server.
+- All static assets load correctly.
+- API requests work without the Vite proxy.
+- The health endpoint works.
+- Mathematical errors still return the expected responses.
+- Unknown routes and API requests are handled appropriately.
+- Existing frontend and backend tests continue to pass.
+
+Add focused regression tests for any new production-serving behavior.
+
+Keep the calculator logic and API contract unchanged. Don't introduce unnecessary production dependencies.
+
+Report the files changed, production architecture, Docker build and run commands, CI configuration, verification results and any remaining limitations.
+
+Record this prompt verbatim in docs/AI_PROMPTS.md.
+
+First inspect the repository and propose an implementation plan. Wait for my approval before implementing anything. Don't commit or push automatically.
+````
+
+## Phase 4 — Plan Approval and Revisions
+
+````
+I've reviewed the plan and agree with the single-container architecture, multi-stage Docker build, STATIC_DIR configuration and CI jobs. I'd like to simplify a few things before implementation.
+
+**Production serving**
+
+Our calculator has no client-side routing, so I don't think we need SPA fallback logic or file-extension detection. Serve the frontend at /, serve existing static assets and return 404 for unknown paths.
+
+Preserve the existing API behavior, including status codes, response formats and method restrictions. Make sure unknown API paths return 404 regardless of HTTP method and never return frontend HTML. There's no need to introduce a new NOT_FOUND error code.
+
+Keep API-only mode unchanged when STATIC_DIR is unset. When it is configured, validate the directory and index.html at startup so an invalid configuration fails clearly. Avoid exposing directory listings.
+
+Add focused regression tests for static serving, missing files, unknown paths, HTTP methods, invalid configuration and existing API behavior.
+
+**Docker**
+
+The backend only uses the Go standard library, so the absence of go.sum is expected. Don't create an empty go.sum or make the Docker build depend on one.
+
+Inspect the actual Node and Go version configuration and keep local development, Docker and CI consistent where practical. Verify that the selected Docker images and GitHub Actions versions are supported.
+
+Keep the proposed multi-stage build, minimal runtime image, non-root user and .dockerignore. I agree that Compose is unnecessary.
+
+**CI**
+
+Proceed with the three frontend, backend and Docker jobs. Avoid running the same test suite twice unnecessarily if coverage already executes it.
+
+Configure Go caching appropriately given that go.sum doesn't exist. Use read-only repository permissions and reasonable job timeouts.
+
+Make sure Docker smoke tests assert HTTP statuses, static asset loading, health responses, calculation results, mathematical errors and unknown-route behavior. Use bounded startup retries and always clean up the container, including on failure. Print container logs if verification fails.
+
+Consider uploading the generated coverage reports as CI artifacts.
+
+**Verification and documentation**
+
+Verify that the existing Vite development workflow still works and that the production application runs entirely through the Go server.
+
+Run all frontend and backend checks, build and run the Docker image, and verify the production UI and API.
+
+Recalculate backend coverage after introducing static serving and update docs/TEST_COVERAGE.md with the actual results. Keep meaningful backend coverage above 90% where practical.
+
+Report the files changed, final production architecture, Docker commands, CI configuration, test results, coverage and remaining limitations. Distinguish locally verified checks from GitHub Actions checks that can only be confirmed after pushing.
+
+Append both Phase 4 prompts verbatim to docs/AI_PROMPTS.md.
+
+Keep calculator logic, frontend source code and the existing API contract unchanged. Don't introduce new production dependencies or unrelated infrastructure.
+
+Proceed with implementation. Don't commit or push automatically.
+````
