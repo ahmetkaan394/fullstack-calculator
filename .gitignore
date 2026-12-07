@@ -24,6 +24,7 @@ lerna-debug.log*
 coverage/
 *.lcov
 coverage.out
+coverage.html
 
 # Environment
 .env
