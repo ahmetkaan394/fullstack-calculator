@@ -13,13 +13,13 @@ Let's start by setting up the project before implementing any calculator functio
 
 Remove the default Vite demo code and assets, and create a minimal App component. Make sure strict typeScript checking is enabled.
 
-I'd like to use vitest and react testing library for frontend tests. Set up jsdom and V8 coverage reporting and add npm scripts for running tests and generating coverage reports. Write a simple smoke test to make sure everything is configured correctly.
+I would like to use vitest and react testing library for frontend tests. Set up jsdom and V8 coverage reporting and add npm scripts for running tests and generating coverage reports. Write a simple smoke test to make sure everything is configured correctly.
 
 Configure the vite development proxy so that requests starting with /api are forwarded to the go backend on port 8080.
 
 Also, create a root .gitignore that covers frontend and backend build artifacts, dependencies, coverage reports, environment files and IDE specific files.
 
-I'd like to keep track of the prompts used throughout this project since that's part of the assignment. Create a docs/AI_PROMPTS.md file and include this prompt.
+I would like to keep track of the prompts used throughout this project since that's part of the assignment. Create a docs/AI_PROMPTS.md file and include this prompt.
 
 Before making any changes, inspect the existing project structure and tell me what files you would modify, what dependencies we need and how we can verify that the setup works.
 
@@ -31,7 +31,7 @@ Don't commit or push anything yet.
 ## Phase 0 — Revision prompt
 
 ```
-The plan looks good, but I'd like to make a few adjustments before proceeding.
+The plan looks good, but I would like to make a few adjustments before proceeding.
 
 Let's keep vitest, react testing library, jsdom, jest-dom, user-event and the V8 coverage provider as development dependencies. Check that their versions are compatible with our current node.js and vite versions.
 
@@ -39,7 +39,7 @@ I noticed that the project already has some vite devtools dependencies. Check wh
 
 Also, remove any remaining react or vite branding, including the default favicon if necessary.
 
-For coverage reporting, make sure source files that aren't imported by any tests are still included in the report. We can exclude test files, test setup files, typeScript declaration files and main.tsx. I'd like to have text, HTML and JSON summary reports.
+For coverage reporting, make sure source files that aren't imported by any tests are still included in the report. We can exclude test files, test setup files, typeScript declaration files and main.tsx. I would like to have text, HTML and JSON summary reports.
 
 Make sure the package-lock.json file is updated so that someone cloning the repository can install the dependencies using npm ci.
 
@@ -182,6 +182,92 @@ You can proceed with the implementation now.
 Add the original Phase 1 prompt and this revision prompt to docs/AI_PROMPTS.md.
 
 Keep the changes limited to the backend.
+
+Don't commit or push anything yet.
+````
+
+## Phase 2 — React Calculator Frontend and Backend Integration
+
+````
+Now that the go backend is complete with 95.5% test coverage, let's implement the react frontend.
+
+I would like a traditional calculator interface using react, typescript and plain CSS. Keep the UI, state management, API client, types and number formatting separate. A custom useCalculator hook should handle the calculator state and request lifecycle.
+
+Use native fetch and the existing vite proxy to communicate with POST /api/v1/calculate. Inspect the backend for the exact API contract. All seven arithmetic operations should be performed by the backend, not react. Validate API responses at runtime and handle backend errors, network failures and unexpected responses.
+
+The calculator should support:
+
+-> All seven arithmetic operations.
+-> Integer, decimal and negative inputs.
+-> Clear, backspace and sign toggle.
+-> Sequential calculations and operator replacement.
+-> Continuing from a previous result.
+-> Keyboard input.
+-> Loading states and error recovery.
+
+Use immediate execution semantics rather than operator precedence or an expression parser. Sign toggling can be handled locally as input editing.
+
+Keep input as a string while the user is typing. Prevent invalid inputs, multiple decimal points, incomplete operands and duplicate submissions.
+
+Make sure we preserve the full numeric result internally, even if the displayed value is rounded. Handle floating-point artifacts, scientific notation and very large or small numbers.
+
+Pay particular attention to asynchronous requests. Clearing the calculator during a pending request should not allow a late response to restore the previous state.
+
+For the design, keep it clean, accessible and responsive. Use semantic buttons, visible keyboard focus, readable displays and adequately sized touch targets. Avoid unnecessary UI libraries.
+
+Add foundational tests using our existing vitest and react testing library setup. Cover input handling, API payloads, successful calculations, errors and recovery. Mock fetch so the tests don't depend on a running backend. We'll improve coverage further in Phase 3.
+
+Before implementing anything, inspect the repository and propose a plan covering the architecture, state model, API integration, formatting, asynchronous handling and tests. Point out any ambiguous calculator behavior we should clarify first.
+
+Keep the backend unchanged and avoid new production dependencies or unrelated features. Document this prompt in docs/AI_PROMPTS.md. Don't commit or push anything yet.
+````
+
+## Phase 2 — Frontend Implementation Plan Approval and Revisions
+
+````
+I've reviewed the plan and I'm happy with the proposed architecture. There are a few things I would like to clarify before implementation.
+
+Consider using explicit input modes such as entering, awaitingOperand and result instead of overlapping state fields. Use useState or useReducer depending on which keeps the transitions clearer.
+
+Make sure subsequent calculations use the raw backend result rather than the rounded display value. Manually editing a number should invalidate or update the stored raw result. Keep the operand resolution logic in one place.
+
+Keep immediate-execution semantics, operator replacement and no-op behavior for incomplete or repeated equals.
+
+For unary operations, ignore them when we're waiting for a second operand. If the second operand has already been entered, apply the unary operation to it without losing the pending binary operation.
+
+Allow -0 as a temporary input so negative operands can be entered naturally. Sign toggling while awaiting a second operand should start a new negative operand. For computed results, preserve raw precision when changing the sign.
+
+Backspace should only edit active input. Ignore it while awaiting an operand or displaying a result, and reset the calculator if it's in an error state. Never leave a standalone minus sign. Use a reasonable input length limit.
+
+Keep the typed API client with runtime validation. Handle malformed or empty responses, invalid results, structured errors and network failures without exposing technical details.
+
+The AbortController and request ID approach looks good. Make sure duplicate submissions are prevented synchronously, Clear cancels pending requests, and outdated responses or finally blocks cannot affect newer requests.
+
+Cancel pending requests on unmount. Add a simple 10-second timeout with understandable feedback, but don't show errors for intentional cancellation or introduce automatic retries.
+
+After an error, entering a digit or decimal should start a completely fresh calculation. Clear and backspace should reset everything, while operation buttons should be ignored until recovery.
+
+Keep the proposed 12-significant-digit display policy. Use scientific notation for values at or above 1e12 or non-zero absolute values below 1e-6. Trim unnecessary zeros and display computed negative zero as zero.
+
+The proposed charcoal design is fine. Maintain mobile responsiveness, readable results, and touch targets.
+
+For keyboard handling, avoid duplicate native button activation, stale callbacks and interference with browser shortcuts or editable elements. Preserve normal tab navigation and clean up event listeners.
+
+In addition to the proposed tests, cover:
+
+-> Sequential calculations and exact API payloads.
+-> Operator replacement without unnecessary requests.
+-> Raw precision preservation.
+-> Unary operations on second operands.
+-> Cancellation and stale responses.
+-> Duplicate request prevention.
+-> Backend and network error recovery.
+
+Use mocked fetch responses and deferred promises where needed.
+
+Proceed with implementation.
+
+Keep the backend unchanged, avoid new dependencies and unrelated features and document the prompt in docs/AI_PROMPTS.md.
 
 Don't commit or push anything yet.
 ````
