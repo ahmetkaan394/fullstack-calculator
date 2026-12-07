@@ -454,7 +454,6 @@ export function useCalculator(): CalculatorState & CalculatorActions {
       operation: BinaryOperation | UnaryOperation
       operands: number[]
       onSuccess: (result: number) => void
-      expressionDuringLoad?: string
     }) => {
       if (loadingRef.current) {
         return

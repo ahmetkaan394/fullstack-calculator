@@ -41,15 +41,35 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   )
 }
 
-function parseJson(text: string): unknown {
+function isGatewayFailureStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+function serviceUnavailableError(status: number): CalculateApiError {
+  return new CalculateApiError('Unable to reach the calculator service.', {
+    code: 'NETWORK_ERROR',
+    status,
+    kind: 'network',
+  })
+}
+
+function unexpectedResponseError(status: number): CalculateApiError {
+  return new CalculateApiError('Unexpected response from server.', {
+    code: 'INVALID_RESPONSE',
+    status,
+    kind: 'invalid_response',
+  })
+}
+
+function parseJson(text: string, status: number): unknown {
   try {
     return JSON.parse(text) as unknown
   } catch {
-    throw new CalculateApiError('Unexpected response from server.', {
-      code: 'INVALID_RESPONSE',
-      status: 0,
-      kind: 'invalid_response',
-    })
+    if (isGatewayFailureStatus(status)) {
+      throw serviceUnavailableError(status)
+    }
+
+    throw unexpectedResponseError(0)
   }
 }
 
@@ -74,11 +94,7 @@ function extractSuccess(payload: unknown): CalculateSuccess {
     typeof payload.result !== 'number' ||
     !Number.isFinite(payload.result)
   ) {
-    throw new CalculateApiError('Unexpected response from server.', {
-      code: 'INVALID_RESPONSE',
-      status: 0,
-      kind: 'invalid_response',
-    })
+    throw unexpectedResponseError(0)
   }
 
   return { result: payload.result }
@@ -104,24 +120,20 @@ export async function calculate(
       throw error
     }
 
-    throw new CalculateApiError('Unable to reach the calculator service.', {
-      code: 'NETWORK_ERROR',
-      status: 0,
-      kind: 'network',
-    })
+    throw serviceUnavailableError(0)
   }
 
   const text = await response.text()
 
   if (text.trim() === '') {
-    throw new CalculateApiError('Unexpected response from server.', {
-      code: 'INVALID_RESPONSE',
-      status: response.status,
-      kind: 'invalid_response',
-    })
+    if (isGatewayFailureStatus(response.status)) {
+      throw serviceUnavailableError(response.status)
+    }
+
+    throw unexpectedResponseError(response.status)
   }
 
-  const payload = parseJson(text)
+  const payload = parseJson(text, response.status)
 
   if (!response.ok) {
     const structured = extractStructuredError(payload, response.status)
@@ -129,11 +141,11 @@ export async function calculate(
       throw structured
     }
 
-    throw new CalculateApiError('Unexpected response from server.', {
-      code: 'INVALID_RESPONSE',
-      status: response.status,
-      kind: 'invalid_response',
-    })
+    if (isGatewayFailureStatus(response.status)) {
+      throw serviceUnavailableError(response.status)
+    }
+
+    throw unexpectedResponseError(response.status)
   }
 
   return extractSuccess(payload)
