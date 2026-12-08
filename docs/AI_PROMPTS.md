@@ -395,3 +395,74 @@ Keep calculator logic, frontend source code and the API contract unchanged. Avoi
 
 Proceed with implementation, but don't commit or push yet.
 ````
+
+## Phase 5 — Original prompt
+
+````
+The calculator implementation, testing, docker setup and CI are complete. All the gitHub actions jobs are now passing.
+
+I would now like to finish the documentation so someone reviewing the repository can easily understand, run and test the application.
+
+Start by inspecting the actual repository and existing documentation. Create a clean, professional README covering:
+
+-> Project overview, features and technology stack.
+-> Prerequisites and local development instructions.
+-> Quick start using Docker.
+-> Production serving through Go without Docker.
+-> Development and production architectures.
+-> Project structure and important design decisions.
+-> API endpoints, supported operations, request/response examples and error handling.
+-> Testing commands, coverage results and GitHub Actions.
+-> Known limitations and links to the coverage report and AI prompt history.
+
+Explain the important design decisions briefly, particularly backend only arithmetic, calculator state management, raw numerical precision, request cancellation and single server production serving.
+
+Document the actual calculator behavior, including immediate execution, percentage semantics, incomplete and repeated equals, floating point limitations and supported keyboard interactions.
+
+Make docker the simplest quick start option while keeping instructions for developers who don't have docker. Use the actual supported node and go versions rather than assuming them.
+
+Verify every command, file path, API example and coverage figure against the repository. Don't invent features, test results or deployment capabilities.
+
+Review docs/TEST_COVERAGE.md and docs/AI_PROMPTS.md for accuracy and consistency. Preserve the actual historical AI prompts.
+
+I would also like to include a screenshot of the running calculator. Suggest where to place it, but don't generate a placeholder screenshot or add a broken image link.
+
+Keep the documentation concise, readable and professional. Avoid marketing language, excessive badges and unnecessary repetition.
+
+Don't modify production code or dependencies. If you discover an implementation issue or documentation inconsistency, report it first.
+
+Record this prompt in docs/AI_PROMPTS.md.
+
+First inspect the repository and propose a documentation plan. Wait for my approval before making changes. Don't commit or push automatically.
+````
+
+## Phase 5 — Plan Approval and Revisions
+
+````
+The documentation plan looks good. Proceed with implementation, with a few minor adjustments.
+
+I agree with aligning .nvmrc to Node 22 since that's what Docker and CI use. Verify the minimum supported Node version against the actual dependency requirements. Mention that Node 26 was also tested locally.
+
+Separate docker prerequisites from local development prerequisites. Running through docker shouldn't require node or go on the host. Briefly mention OrbStack as a docker compatible alternative to docker desktop.
+
+Keep the README concise and put the Docker quick start near the top. Combine related sections where it improves readability. 
+
+A few terminology corrections:
+-> STATIC_DIR serves existing built frontend files; it doesn't embed them into the Go binary.
+-> The frontend preserves unrounded JavaScript numeric results.
+-> Describe production as single process or single server rather than single binary.
+
+Use Mermaid diagrams with clear development and production ports, request paths and component responsibilities.
+
+Document the actual API contract and calculator behavior, including all operations, keyboard shortcuts, precision limitations, immediate execution and error handling.
+
+Re-run the coverage commands and verify the documented setup instructions and API examples. Keep coverage figures accurate and review the existing coverage report.
+
+Replace the stock vite README with a short pointer to the root README. Don't add a screenshot link until the actual image exists.
+
+Append both Phase 5 prompts to docs/AI_PROMPTS.md and preserve the historical prompts.
+
+Don't modify production code, dependencies or CI behavior. Report the files changed, verification results and any remaining documentation issues.
+
+Proceed with implementation. Don't commit or push automatically.
+````
