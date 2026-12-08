@@ -38,8 +38,25 @@ function getExpression(): HTMLElement {
   return screen.getByTestId('expression')
 }
 
-async function press(label: string | RegExp) {
-  await userEvent.click(screen.getByRole('button', { name: label }))
+function press(label: string | RegExp) {
+  // Synchronous clicks keep multi-press loops well under Vitest's timeout on
+  // slower CI runners. userEvent.click's async pointer timeline can time out
+  // mid-loop and leave orphaned clicks that pollute later tests.
+  fireEvent.click(screen.getByRole('button', { name: label }))
+}
+
+async function waitForFetchSettled(
+  fetchMock: ReturnType<typeof vi.fn>,
+  times: number,
+) {
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(times)
+  })
+  // Fetch may still be in-flight when the call is first observed; wait until
+  // loading clears before issuing more keypad presses.
+  await waitFor(() => {
+    expect(getStatus()).not.toHaveTextContent('Calculating…')
+  })
 }
 
 describe('Calculator', () => {
@@ -121,20 +138,21 @@ describe('Calculator', () => {
     expect(getDisplay()).toHaveTextContent('0.')
   })
 
-  it('enforces the input length limit for digits and decimals', async () => {
+  it('enforces the input length limit for digits and decimals', () => {
     render(<Calculator />)
 
+    const digitOne = screen.getByRole('button', { name: '1' })
     for (let i = 0; i < 20; i += 1) {
-      await press('1')
+      fireEvent.click(digitOne)
     }
 
     expect(getDisplay().textContent).toHaveLength(16)
 
-    await press('Clear all')
+    press('Clear all')
     for (let i = 0; i < 16; i += 1) {
-      await press('1')
+      fireEvent.click(digitOne)
     }
-    await press('Decimal point')
+    press('Decimal point')
     expect(getDisplay().textContent).toBe('1111111111111111')
   })
 
@@ -170,9 +188,7 @@ describe('Calculator', () => {
     await press('2')
     await press('Equals')
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1)
-    })
+    await waitForFetchSettled(fetchMock, 1)
 
     await press('Toggle sign')
     await press('Add')
@@ -181,9 +197,7 @@ describe('Calculator', () => {
     await press('3')
     await press('Equals')
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2)
-    })
+    await waitForFetchSettled(fetchMock, 2)
 
     expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
       operation: 'add',
@@ -475,9 +489,7 @@ describe('Calculator', () => {
     await press('3')
     await press('Add')
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1)
-    })
+    await waitForFetchSettled(fetchMock, 1)
 
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
       operation: 'add',
@@ -582,9 +594,7 @@ describe('Calculator', () => {
     await press('2')
     await press('Equals')
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1)
-    })
+    await waitForFetchSettled(fetchMock, 1)
 
     await press('Add')
     await press('0')
@@ -592,9 +602,7 @@ describe('Calculator', () => {
     await press('3')
     await press('Equals')
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2)
-    })
+    await waitForFetchSettled(fetchMock, 2)
 
     expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
       operation: 'add',
