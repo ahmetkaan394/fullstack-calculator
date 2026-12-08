@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Test with coverage
+        run: npm run test:coverage
+
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: |
+            frontend/coverage
+          if-no-files-found: ignore
+          retention-days: 14
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: backend/go.mod
+
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "The following files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test with race and coverage
+        run: go test -race -count=1 -coverprofile=coverage.out ./...
+
+      - name: Build
+        run: go build -o /tmp/calculator-server ./cmd/server
+
+      - name: Upload backend coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t fullstack-calculator:ci .
+
+      - name: Run container and smoke test
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d -p 8080:8080 --name fullstack-calculator-ci fullstack-calculator:ci)"
+          cleanup() {
+            exit_code=$?
+            if [ "$exit_code" -ne 0 ]; then
+              echo "::group::Container logs"
+              docker logs "$container_id" || true
+              echo "::endgroup::"
+            fi
+            docker rm -f "$container_id" >/dev/null 2>&1 || true
+            exit "$exit_code"
+          }
+          trap cleanup EXIT
+
+          echo "Waiting for health endpoint..."
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8080/health" >/tmp/health.json; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Timed out waiting for /health"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          health_status="$(python3 -c 'import json; print(json.load(open("/tmp/health.json"))["status"])')"
+          test "$health_status" = "ok"
+
+          curl -fsS -o /tmp/index.html -w "%{http_code}" "http://127.0.0.1:8080/" | tee /tmp/index.status
+          test "$(cat /tmp/index.status)" = "200"
+          grep -qi "<!doctype html\|<html" /tmp/index.html
+
+          asset_path="$(python3 - <<'PY'
+          import re
+          html = open("/tmp/index.html").read()
+          match = re.search(r'src="(/assets/[^"]+\.js)"', html)
+          if not match:
+              raise SystemExit("no hashed JS asset found in index.html")
+          print(match.group(1))
+          PY
+          )"
+          curl -fsS -o /tmp/app.js -w "%{http_code}" "http://127.0.0.1:8080${asset_path}" | tee /tmp/asset.status
+          test "$(cat /tmp/asset.status)" = "200"
+          test -s /tmp/app.js
+
+          curl -fsS -o /tmp/calc.json -w "%{http_code}" \
+            -H "Content-Type: application/json" \
+            -d '{"operation":"add","operands":[2,3]}' \
+            "http://127.0.0.1:8080/api/v1/calculate" | tee /tmp/calc.status
+          test "$(cat /tmp/calc.status)" = "200"
+          python3 -c 'import json; assert json.load(open("/tmp/calc.json"))["result"] == 5'
+
+          curl -sS -o /tmp/divzero.json -w "%{http_code}" \
+            -H "Content-Type: application/json" \
+            -d '{"operation":"divide","operands":[1,0]}' \
+            "http://127.0.0.1:8080/api/v1/calculate" | tee /tmp/divzero.status
+          test "$(cat /tmp/divzero.status)" = "400"
+          python3 -c 'import json; body=json.load(open("/tmp/divzero.json")); assert body["error"]["code"] == "DIVISION_BY_ZERO"'
+
+          curl -sS -o /tmp/unknown.txt -w "%{http_code}" "http://127.0.0.1:8080/api/v1/unknown" | tee /tmp/unknown.status
+          test "$(cat /tmp/unknown.status)" = "404"
+          if grep -qi "<html\|<!doctype" /tmp/unknown.txt; then
+            echo "unknown API path returned HTML"
+            exit 1
+          fi
+
+          curl -sS -o /tmp/missing.txt -w "%{http_code}" "http://127.0.0.1:8080/assets/does-not-exist.js" | tee /tmp/missing.status
+          test "$(cat /tmp/missing.status)" = "404"
+          if grep -qi "<!doctype html\|<html" /tmp/missing.txt && grep -qi "root\|calculator" /tmp/missing.txt; then
+            echo "missing asset unexpectedly looked like the SPA shell"
+            exit 1
+          fi
+
+          echo "Docker smoke tests passed"

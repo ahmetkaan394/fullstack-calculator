@@ -327,3 +327,71 @@ Record both phase 3 prompts in docs/AI_PROMPTS.md.
 
 Keep the backend unchanged, don't introduce new dependencies and don't commit or push anything yet.
 ````
+
+## Phase 4 — Original prompt
+
+````
+The calculator implementation and testing are complete, with 95.5% backend and 91.69% frontend statement coverage. I would now like to make the application easy to build and run in a production environment.
+
+Instead of running vite and go separately in production, I would prefer a single go server that serves both the built React frontend and the REST API.
+
+Inspect the existing server and find a simple way to support this without breaking the API contract or local development workflow.
+
+Use a multi stage Dockerfile to build the frontend and backend separately, then copy their outputs into a minimal runtime image. Keep build tools and development dependencies out of the final image, run as a non root user and add an appropriate .dockerignore.
+
+Use compatible node and go versions and reproducible dependency installation. The application should run with simple docker build and docker run commands on a single port. Only consider Compose if it's actually useful.
+
+Set up GitHub Actions for pushes and pull requests with three jobs:
+
+-> Frontend: dependency installation, lint, build, tests and coverage.
+-> Backend: formatting, vet, race tests, coverage and build.
+-> Docker: image build and smoke tests for the frontend, health endpoint and calculation API.
+
+Keep CI simple. We don't need image publishing or deployment infrastructure.
+
+Verify that both local development and container-based production serving work. Check static assets, API requests, health checks, mathematical errors and unknown routes. Add regression tests for any new server behavior.
+
+Keep the calculator logic and API contract unchanged, and avoid unnecessary dependencies.
+
+Report the changes, architecture, docker commands, CI configuration, verification results and any limitations.
+
+Record this prompt in docs/AI_PROMPTS.md.
+
+First inspect the repository and propose an implementation plan. Wait for my approval before implementing anything. Don't commit or push yet.
+````
+
+## Phase 4 — Plan Approval and Revisions
+
+````
+The plan looks good. I agree with the single container architecture, STATIC_DIR configuration and three CI jobs, but I would like to simplify a few things.
+
+Since our calculator has no client side routing, we don't need SPA fallback logic. Serve the frontend at /, serve existing static files and return 404 for unknown paths.
+
+Preserve the existing API behavior. Unknown API routes should return 404 regardless of the HTTP method and should never return frontend HTML. No new error code is needed.
+
+Keep API-only mode when STATIC_DIR is unset. Otherwise, validate the directory and index.html at startup and prevent directory listings.
+
+Add regression tests for static serving, missing files, unknown routes, HTTP methods, invalid configuration and existing API behavior.
+
+Our backend only uses the go standard library, so we don't need a go.sum file. Make sure neither docker nor CI assumes one exists.
+
+Check Node and go version compatibility and verify the selected images and github actions versions. Keep the multi stage build, non-root runtime and .dockerignore. We don't need Compose.
+
+Avoid running tests twice in CI if coverage already runs the full suite. Configure Go caching appropriately, use read-only permissions and set reasonable job timeouts.
+
+Docker smoke tests should assert actual response statuses and contents, including static assets, health checks, successful calculations, mathematical errors and unknown routes.
+
+Use bounded startup retries, always clean up containers and print logs on failure. Consider uploading coverage reports as CI artifacts.
+
+Verify both the existing vite workflow and production serving through go. Run all frontend and backend checks, then build and test the docker image.
+
+Recalculate backend coverage, aiming to keep it above 90% through meaningful tests, and update docs/TEST_COVERAGE.md.
+
+Report the changes, docker commands, CI configuration, coverage, verification results and limitations. Clearly distinguish local verification from hosted GitHub Actions checks.
+
+Record both Phase 4 prompts in docs/AI_PROMPTS.md.
+
+Keep calculator logic, frontend source code and the API contract unchanged. Avoid new dependencies and unrelated infrastructure.
+
+Proceed with implementation, but don't commit or push yet.
+````

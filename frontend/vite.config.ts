@@ -17,6 +17,9 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/test/setup.ts',
     css: true,
+    // Coverage + multi-step Calculator interactions regularly exceed 5s on
+    // slower CI runners; keep assertions intact and allow headroom.
+    testTimeout: 15_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'json-summary'],

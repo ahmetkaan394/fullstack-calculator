@@ -11,9 +11,12 @@ import (
 
 func main() {
 	addr := listenAddr()
-	server := newServer(addr)
+	server, err := newServer(addr, staticDir())
+	if err != nil {
+		log.Fatalf("server configuration error: %v", err)
+	}
 
-	log.Printf("calculator API listening on %s", addr)
+	log.Printf("calculator listening on %s", addr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("server error: %v", err)
 	}
@@ -26,13 +29,22 @@ func listenAddr() string {
 	return ":8080"
 }
 
-func newServer(addr string) *http.Server {
+func staticDir() string {
+	return os.Getenv("STATIC_DIR")
+}
+
+func newServer(addr, staticRoot string) (*http.Server, error) {
+	handler, err := httpapi.NewHandler(staticRoot)
+	if err != nil {
+		return nil, err
+	}
+
 	return &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewHandler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
-	}
+	}, nil
 }

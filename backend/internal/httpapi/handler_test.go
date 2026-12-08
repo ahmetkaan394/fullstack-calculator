@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,7 @@ func TestHealth(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
-	NewHandler().ServeHTTP(rec, req)
+	mustHandler(t, "").ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d, want %d", rec.Code, http.StatusOK)
@@ -357,6 +359,244 @@ func TestOversizedTrailingContent(t *testing.T) {
 	}
 }
 
+func TestValidateStaticDir(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing directory", func(t *testing.T) {
+		t.Parallel()
+		err := ValidateStaticDir(filepath.Join(t.TempDir(), "missing"))
+		if err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	t.Run("path is a file", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "not-a-dir")
+		if err := os.WriteFile(filePath, []byte("x"), 0o644); err != nil {
+			t.Fatalf("write file: %v", err)
+		}
+		err := ValidateStaticDir(filePath)
+		if err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	t.Run("missing index.html", func(t *testing.T) {
+		t.Parallel()
+		err := ValidateStaticDir(t.TempDir())
+		if err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	t.Run("index.html is a directory", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "index.html"), 0o755); err != nil {
+			t.Fatalf("mkdir index.html: %v", err)
+		}
+		err := ValidateStaticDir(dir)
+		if err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		dir := writeStaticFixture(t, map[string]string{
+			"index.html": "<html>ok</html>",
+		})
+		if err := ValidateStaticDir(dir); err != nil {
+			t.Fatalf("ValidateStaticDir: %v", err)
+		}
+	})
+}
+
+func TestNewHandlerRejectsInvalidStaticDir(t *testing.T) {
+	t.Parallel()
+	_, err := NewHandler(filepath.Join(t.TempDir(), "missing"))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestStaticServing(t *testing.T) {
+	t.Parallel()
+
+	dir := writeStaticFixture(t, map[string]string{
+		"index.html":       "<!doctype html><title>calc</title>",
+		"assets/app.js":    "console.log('hi')",
+		"assets/style.css": "body{margin:0}",
+	})
+	handler := mustHandler(t, dir)
+
+	t.Run("serves index at root", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "calc") {
+			t.Fatalf("body=%q, want index content", rec.Body.String())
+		}
+	})
+
+	t.Run("serves existing asset", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/assets/app.js")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if got := rec.Body.String(); got != "console.log('hi')" {
+			t.Fatalf("body=%q, want asset content", got)
+		}
+	})
+
+	t.Run("missing file returns 404 not html", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/assets/missing.js")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status=%d, want %d", rec.Code, http.StatusNotFound)
+		}
+		if strings.Contains(rec.Body.String(), "calc") {
+			t.Fatalf("unexpected index.html for missing asset: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("unknown path returns 404 not html", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/not-a-page")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status=%d, want %d", rec.Code, http.StatusNotFound)
+		}
+		if strings.Contains(rec.Body.String(), "calc") {
+			t.Fatalf("unexpected index.html for unknown path: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("directory without index returns 404", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/assets/")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status=%d, want %d (no directory listing)", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("post to static path rejected", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodPost, "/")
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("status=%d, want %d body=%s", rec.Code, http.StatusMethodNotAllowed, rec.Body.String())
+		}
+		if allow := rec.Header().Get("Allow"); allow != "GET, HEAD" {
+			t.Fatalf("Allow=%q, want %q", allow, "GET, HEAD")
+		}
+		if strings.Contains(rec.Body.String(), "calc") {
+			t.Fatalf("POST / unexpectedly returned index.html")
+		}
+	})
+
+	t.Run("health still works with static enabled", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, handler, http.MethodGet, "/health")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d, want %d", rec.Code, http.StatusOK)
+		}
+		assertContentTypeJSON(t, rec)
+	})
+
+	t.Run("calculate still works with static enabled", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/calculate", strings.NewReader(`{"operation":"add","operands":[1,2]}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var body successResponse
+		decodeBody(t, rec, &body)
+		if body.Result != 3 {
+			t.Fatalf("result=%v, want 3", body.Result)
+		}
+	})
+}
+
+func TestUnknownAPIPathsNeverServeHTML(t *testing.T) {
+	t.Parallel()
+
+	dir := writeStaticFixture(t, map[string]string{
+		"index.html": "<html>frontend</html>",
+	})
+	withStatic := mustHandler(t, dir)
+	apiOnly := mustHandler(t, "")
+
+	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete}
+	paths := []string{"/api/v1/unknown", "/api/other", "/api/"}
+
+	for _, handler := range []http.Handler{withStatic, apiOnly} {
+		handler := handler
+		for _, method := range methods {
+			method := method
+			for _, path := range paths {
+				path := path
+				t.Run(method+" "+path, func(t *testing.T) {
+					t.Parallel()
+					rec := serve(t, handler, method, path)
+					if rec.Code != http.StatusNotFound {
+						t.Fatalf("status=%d, want %d body=%s", rec.Code, http.StatusNotFound, rec.Body.String())
+					}
+					if strings.Contains(rec.Body.String(), "frontend") {
+						t.Fatalf("API 404 returned frontend HTML: %s", rec.Body.String())
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestAPIOnlyRootIsNotFound(t *testing.T) {
+	t.Parallel()
+	rec := serve(t, mustHandler(t, ""), http.MethodGet, "/")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status=%d, want %d", rec.Code, http.StatusNotFound)
+	}
+}
+
+func mustHandler(t *testing.T, staticDir string) http.Handler {
+	t.Helper()
+	handler, err := NewHandler(staticDir)
+	if err != nil {
+		t.Fatalf("NewHandler(%q): %v", staticDir, err)
+	}
+	return handler
+}
+
+func writeStaticFixture(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+	return dir
+}
+
+func serve(t *testing.T, handler http.Handler, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
 func doJSON(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader io.Reader
@@ -368,7 +608,7 @@ func doJSON(t *testing.T, method, path, body string) *httptest.ResponseRecorder 
 		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
-	NewHandler().ServeHTTP(rec, req)
+	mustHandler(t, "").ServeHTTP(rec, req)
 	return rec
 }
 

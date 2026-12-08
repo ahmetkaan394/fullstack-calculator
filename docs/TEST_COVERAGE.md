@@ -9,13 +9,13 @@ Backend tests are implemented using Go's standard `testing` and `net/http/httpte
 | Package | Coverage |
 |---|---:|
 | internal/calculator | 98.0% |
-| internal/httpapi | 100.0% |
-| cmd/server | 44.4% |
-| **Overall** | **95.5%** |
+| internal/httpapi | 98.2% |
+| cmd/server | 53.3% |
+| **Overall** | **94.4%** |
 
 ### Coverage Limitations
 
-The remaining uncovered statements consist of a defensive NaN check in the calculator package and server startup and fatal error handling in the application entry point.
+The remaining uncovered statements consist of a defensive NaN check in the calculator package, a rare `Stat` failure path in the static filesystem wrapper, and server startup and fatal error handling in the application entry point.
 
 These paths were intentionally left uncovered to avoid unnecessary abstractions and artificial test scenarios.
 
